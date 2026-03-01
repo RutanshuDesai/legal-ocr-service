@@ -1,2 +1,5 @@
 APP_USERNAME=your_username
 APP_PASSWORD=your_password
+
+## vision json secret file
+VISION_SA_FILE=path.json

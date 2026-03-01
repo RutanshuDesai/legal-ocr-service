@@ -34,3 +34,5 @@ prod_cloud_run.sh
 
 .doc_venv
 docling
+vision
+*.ipynb
