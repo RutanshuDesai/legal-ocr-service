@@ -5,10 +5,10 @@ from tempfile import NamedTemporaryFile
 import streamlit as st
 from dotenv import load_dotenv
 
-from translation import SUPPORTED_EXTENSIONS, extract_text, ocr_pdf, save_text
-
-
 load_dotenv()
+
+from translation import SUPPORTED_EXTENSIONS, extract_text, ocr_pdf, save_text
+from vision import vision_ocr
 
 APP_USERNAME = os.getenv("APP_USERNAME", "")
 APP_PASSWORD = os.getenv("APP_PASSWORD", "")
@@ -64,45 +64,48 @@ if uploaded_file:
         st.session_state.ocr_text = None
         st.session_state.download_name = None
 
-    run_ocr = st.button("Run OCR")
-    if run_ocr:
-        with st.spinner("Running OCR..."):
-            suffix = Path(uploaded_file.name).suffix.lower()
-            with NamedTemporaryFile(delete=False, suffix=suffix) as tmp_input:
-                tmp_input.write(uploaded_file.getbuffer())
-                input_path = tmp_input.name
+    col1, col2 = st.columns(2)
+    run_ocr = col1.button("Run Old Model")
+    run_vision = col2.button("Run Vision Model")
 
-            try:
-                if suffix == ".pdf":
+    if run_ocr or run_vision:
+        suffix = Path(uploaded_file.name).suffix.lower()
+        with NamedTemporaryFile(delete=False, suffix=suffix) as tmp_input:
+            tmp_input.write(uploaded_file.getbuffer())
+            input_path = tmp_input.name
+
+        try:
+            if run_vision:
+                with st.spinner("Running Vision API OCR..."):
                     try:
-                        text = ocr_pdf(input_path, language)
-                    except ValueError as exc:
+                        text = vision_ocr(input_path)
+                    except (ValueError, RuntimeError) as exc:
                         st.error(str(exc))
                         text = ""
-                elif suffix in SUPPORTED_EXTENSIONS:
-                    text = extract_text(input_path, language)
-                else:
-                    st.error("Unsupported file type.")
-                    text = ""
+            else:
+                with st.spinner("Running Tesseract OCR..."):
+                    if suffix == ".pdf":
+                        try:
+                            text = ocr_pdf(input_path, language)
+                        except ValueError as exc:
+                            st.error(str(exc))
+                            text = ""
+                    elif suffix in SUPPORTED_EXTENSIONS:
+                        text = extract_text(input_path, language)
+                    else:
+                        st.error("Unsupported file type.")
+                        text = ""
 
-                if text.strip():
-                    with NamedTemporaryFile(delete=False, suffix=".txt") as tmp_output:
-                        output_path = tmp_output.name
-                    save_text(text, output_path)
-                    st.session_state.ocr_text = text
-                    st.session_state.download_name = f"{Path(uploaded_file.name).stem}.txt"
-
-                    try:
-                        os.remove(output_path)
-                    except OSError:
-                        pass
-                else:
-                    st.warning("No text extracted from the file.")
-            finally:
-                try:
-                    os.remove(input_path)
-                except OSError:
-                    pass
+            if text.strip():
+                st.session_state.ocr_text = text
+                st.session_state.download_name = f"{Path(uploaded_file.name).stem}.txt"
+            else:
+                st.warning("No text extracted from the file.")
+        finally:
+            try:
+                os.remove(input_path)
+            except OSError:
+                pass
 
 if st.session_state.ocr_text:
     st.success("OCR complete.")
